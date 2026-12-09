@@ -5,7 +5,7 @@ import Course from '../models/Course.js';
 import { ah, allow, HttpError } from '../middleware/auth.js';
 import { courseFor } from '../utils/access.js';
 import { dispatch, resolveRecipients } from '../utils/notify.js';
-import { trashRoutes } from '../utils/softDelete.js';
+import { trashRoutes } from '../utils/trash.js';
 
 const r = Router();
 

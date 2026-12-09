@@ -5,7 +5,7 @@ import Settings from '../models/Settings.js';
 import User from '../models/User.js';
 import { ah, allow, HttpError } from '../middleware/auth.js';
 import { notifyUsers } from '../utils/notify.js';
-import { trashRoutes } from '../utils/softDelete.js';
+import { trashRoutes } from '../utils/trash.js';
 
 const r = Router();
 trashRoutes(r, Event, { base: '/events', roles: ['admin', 'staff'] });

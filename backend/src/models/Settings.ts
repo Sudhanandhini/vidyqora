@@ -15,6 +15,10 @@ const settingsSchema = new mongoose.Schema({
   sections: { type: [String], default: [] },
   semesters: { type: [String], default: [] },
   feeTypes: { type: [String], default: [] }, // fee titles offered in the Add fee form
+  // Heading of each semester on the programme page, e.g. BBA / 1 -> "Foundations of management and economics"
+  // Fixed level and duration of each programme (BBA -> UG, 3 years); applied wherever the programme is chosen
+  programInfo: [{ _id: false, name: String, level: String, years: Number }],
+  semesterTitles: [{ _id: false, program: String, semester: String, title: String }],
   // Sections (users, courses, setup, ...) the admin has opened up to a role with full admin access
   permissions: {
     staff: { type: [String], default: [] },

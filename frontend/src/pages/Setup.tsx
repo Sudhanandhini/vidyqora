@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, X, Pencil, Check } from 'lucide-react';
 import api from '../api';
-import { useFetch, PageHeader, Card, Button, Input, Loading, toast, errMsg } from '../components/ui';
+import { useFetch, PageHeader, Card, Button, Input, Select, Loading, toast, errMsg } from '../components/ui';
 
 const LISTS = [
   { kind: 'levels', title: 'Levels', placeholder: 'UG' },
@@ -64,6 +64,44 @@ function MasterList({ kind, title, placeholder, items, onChange }) {
   );
 }
 
+/** Level and duration of each programme; course, student and fee forms fill these in and lock them. */
+function ProgramRules({ data, onChange }) {
+  const [busy, setBusy] = useState('');
+  const save = async (name, patch) => {
+    const cur = data.programInfo?.[name] || {};
+    const next = { level: cur.level || data.levels[0] || '', years: cur.years || 3, ...patch };
+    if (!next.level) { toast('Add a level (e.g. UG) first', 'error'); return; }
+    setBusy(name);
+    try {
+      onChange((await api.put(`/masters/programs/${encodeURIComponent(name)}/info`, next)).data);
+      toast(`${name}: ${next.level}, ${next.years} year${next.years > 1 ? 's' : ''}. Courses, students and fee structures updated.`);
+    } catch (e) { errMsg(e); } finally { setBusy(''); }
+  };
+  return (
+    <Card title="Programme level and duration" className="md:col-span-2">
+      <p className="mb-3 text-sm text-ink-soft">Choosing a programme anywhere in the app fills in its level and duration and locks them, and limits semesters to two per year.</p>
+      {!data.programs.length ? <p className="text-sm text-ink-faint">Add programmes first.</p> : (
+        <table className="w-full max-w-xl text-sm">
+          <thead><tr className="text-left text-xs text-ink-soft"><th className="py-1 font-semibold">Programme</th><th className="py-1 font-semibold">Level</th><th className="py-1 font-semibold">Duration</th><th className="py-1 font-semibold">Semesters</th></tr></thead>
+          <tbody className="divide-y divide-primary-50">
+            {data.programs.map((p) => {
+              const i = data.programInfo?.[p];
+              return (
+                <tr key={p}>
+                  <td className="py-2 font-medium">{p}</td>
+                  <td className="py-2 pr-2"><Select className="!py-1" value={i?.level || ''} disabled={busy === p} placeholder={i ? undefined : 'Not set'} options={data.levels} onChange={(e) => save(p, { level: e.target.value })} /></td>
+                  <td className="py-2 pr-2"><Select className="!py-1" value={i?.years || ''} disabled={busy === p} placeholder={i ? undefined : 'Not set'} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `${n} year${n > 1 ? 's' : ''}` }))} onChange={(e) => save(p, { years: Number(e.target.value) })} /></td>
+                  <td className="py-2 text-ink-soft">{i ? `1 – ${i.years * 2}` : '-'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
 export default function Setup() {
   const { data, loading, setData } = useFetch('/masters');
   return (
@@ -72,6 +110,7 @@ export default function Setup() {
       {loading || !data ? <Loading /> : (
         <div className="grid gap-5 md:grid-cols-2">
           {LISTS.map((l) => <MasterList key={l.kind} {...l} items={data[l.kind]} onChange={setData} />)}
+          <ProgramRules data={data} onChange={setData} />
         </div>
       )}
     </>

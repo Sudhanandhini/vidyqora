@@ -4,10 +4,11 @@ import api from '../api';
 import { useAuth } from '../context/AuthContext';
 import { FilterBar, SearchBox, FilterSelect, DeletedBadge, useTrash, deleteWithRestore, matches } from '../components/listTools';
 import { FeeAssign, assignFees, feeNote } from '../components/FeeAssign';
+import ProgrammeView, { TAG_SUGGESTIONS } from '../components/ProgrammeView';
 import { DEFAULT_SCHEME, PAPER_TYPES, schemeOf, schemeTotal, schemeText } from '../components/syllabus';
-import { useFetch, PageHeader, Card, Table, Button, Modal, Field, Input, Select, MasterSelect, useMasters, Tabs, Loading, Empty, isoDate, fmtDate, toast, errMsg } from '../components/ui';
+import { useFetch, PageHeader, Card, Table, Button, Modal, Field, Input, Textarea, Select, MasterSelect, useMasters, programInfo, programHint, programPatch, semestersFor, Tabs, Loading, Empty, isoDate, fmtDate, toast, errMsg } from '../components/ui';
 
-const BLANK = { code: '', name: '', department: '', level: '', program: '', batch: '', section: '', semester: '', faculty: '',
+const BLANK = { code: '', name: '', paper: '', description: '', tag: '', group: '', department: '', level: '', program: '', batch: '', section: '', semester: '', faculty: '',
   type: 'theory', lectures: 3, tutorials: 0, practicals: 0, credits: 3, hours: 3, evaluation: DEFAULT_SCHEME.theory };
 
 /** Edit the evaluation scheme parts (e.g. MSE 40, ESE 60) with a live sub-total. */
@@ -231,7 +232,7 @@ export default function Courses() {
     && ['level', 'program', 'batch', 'semester'].every((k) => !f[k] || c[k] === f[k]));
   const [edit, setEdit] = useState<any>(null);
   const [view, setView] = useState<any>(null);
-  const [mode, setMode] = useState('list'); // list | syllabus
+  const [mode, setMode] = useState('list'); // list | programme | syllabus
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.value });
   // Switching paper type swaps in that type's default scheme unless the scheme was customised.
@@ -240,6 +241,8 @@ export default function Courses() {
     const untouched = JSON.stringify(edit.evaluation) === JSON.stringify(DEFAULT_SCHEME[edit.type || 'theory']);
     setEdit({ ...edit, type, ...(untouched && { evaluation: DEFAULT_SCHEME[type] }), ...(type === 'sessional' && edit.practicals === 0 && { lectures: 0, practicals: 2 }) });
   };
+
+  const openEdit = (c) => setEdit({ ...BLANK, ...c, evaluation: schemeOf(c), faculty: c.faculty?._id || '', fees: [] });
 
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
@@ -263,14 +266,17 @@ export default function Courses() {
     <>
       <PageHeader title={admin ? 'Courses' : 'My courses'} subtitle={admin ? 'Create courses, assign faculty and enrol a batch.' : 'Syllabus coverage and class lists.'}
         actions={admin && <Button onClick={() => setEdit({ ...BLANK })}><Plus size={16} />Add course</Button>} />
-      <Tabs tabs={[{ value: 'list', label: 'List' }, { value: 'syllabus', label: 'Syllabus view' }]} value={mode} onChange={setMode} />
+      <Tabs tabs={[{ value: 'list', label: 'List' }, { value: 'programme', label: 'Programme view' }, { value: 'syllabus', label: 'Syllabus view' }]} value={mode} onChange={setMode} />
+      {mode === 'programme' ? (
+        <ProgrammeView programs={masters.programs} onEdit={(id) => { const c = current.data?.find((x) => x._id === id); if (c) openEdit(c); }} />
+      ) : (
       <Card pad={false}>
         <FilterBar>
           <SearchBox placeholder="Search by course code, name or faculty" value={f.q} onChange={setFilter('q')} />
           <FilterSelect label="Level" value={f.level} onChange={setFilter('level')} placeholder="All levels" options={masters.levels} />
-          <FilterSelect label="Program" value={f.program} onChange={setFilter('program')} placeholder="All programs" options={masters.programs} />
+          <FilterSelect label="Program" value={f.program} onChange={(e) => setF({ ...f, program: e.target.value, ...(programInfo(masters, e.target.value) && { level: programInfo(masters, e.target.value)!.level, semester: '' }) })} placeholder="All programs" options={masters.programs} />
           <FilterSelect label="Batch" value={f.batch} onChange={setFilter('batch')} placeholder="All batches" options={masters.batches} />
-          <FilterSelect label="Semester" value={f.semester} onChange={setFilter('semester')} placeholder="All semesters" options={masters.semesters} />
+          <FilterSelect label="Semester" value={f.semester} onChange={setFilter('semester')} placeholder="All semesters" options={semestersFor(masters, f.program)} />
           {admin && <FilterSelect label="Show" value={show} onChange={(e) => setShow(e.target.value)} placeholder="Current" options={[{ value: 'deleted', label: 'Deleted' }]} />}
         </FilterBar>
         {loading ? <Loading /> : mode === 'syllabus' ? <div className="p-4"><SyllabusView courses={rows} /></div> : (
@@ -287,12 +293,13 @@ export default function Courses() {
               <div className="flex justify-end gap-1">
                 <Button size="sm" variant="ghost" onClick={() => setView({ id: c._id })}>{user.role === 'faculty' ? 'Lesson plan' : 'View'}</Button>
                 {user.role !== 'student' && <Button size="sm" variant="secondary" onClick={() => setView({ id: c._id, add: true })}><UserPlus size={14} />Students</Button>}
-                {admin && <Button size="sm" variant="ghost" onClick={() => setEdit({ ...BLANK, ...c, evaluation: schemeOf(c), faculty: c.faculty?._id || '', fees: [] })}>Edit</Button>}
+                {admin && <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>Edit</Button>}
                 {admin && <Button size="sm" variant="danger" onClick={() => remove(c)}>Delete</Button>}
               </div>)) },
           ]} />
         )}
       </Card>
+      )}
 
       <CourseDetail id={view?.id} startAdding={view?.add} onClose={() => { setView(null); reload(); }} canPlan={user.role === 'faculty' || admin} />
 
@@ -302,7 +309,18 @@ export default function Courses() {
           <form id="course-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
             <Field label="Course code" hint="e.g. BBA 101"><Input required value={edit.code} onChange={set('code')} /></Field>
             <Field label="Paper type"><Select value={edit.type || 'theory'} onChange={setType} options={PAPER_TYPES} /></Field>
-            <Field label="Name of the paper" className="sm:col-span-2"><Input required value={edit.name} onChange={set('name')} /></Field>
+            <Field label="Name of the paper" className="sm:col-span-2"><Input required value={edit.name} onChange={set('name')} placeholder="Information Technology in Management - 1" /></Field>
+            <Field label="Paper subtitle" hint="Shown in brackets, e.g. Office / Productivity Suites"><Input value={edit.paper || ''} onChange={set('paper')} /></Field>
+            <Field label="Tag" hint="e.g. Lab, Elective 1, Internship; blank for a core paper">
+              <Input list="course-tags" value={edit.tag || ''} onChange={set('tag')} />
+              <datalist id="course-tags">{TAG_SUGGESTIONS.map((t) => <option key={t} value={t} />)}</datalist>
+            </Field>
+            <Field label="Group" hint="Optional sub-heading on the programme view, e.g. Electives: continue in your specialisation" className="sm:col-span-2">
+              <Input value={edit.group || ''} onChange={set('group')} />
+            </Field>
+            <Field label="Description" hint="One or two lines on what the paper covers, shown on the programme view" className="sm:col-span-2">
+              <Textarea rows={2} value={edit.description || ''} onChange={set('description')} />
+            </Field>
             <div className="grid grid-cols-3 gap-3 sm:col-span-2">
               <Field label="Lectures / week"><Input type="number" min={0} value={edit.lectures} onChange={set('lectures')} /></Field>
               <Field label="Tutorials / week"><Input type="number" min={0} value={edit.tutorials} onChange={set('tutorials')} /></Field>
@@ -317,11 +335,11 @@ export default function Courses() {
               <Input type="number" min={0} value={edit.passMarks ?? ''} placeholder={String(Math.ceil(schemeTotal(edit.evaluation || DEFAULT_SCHEME[edit.type || 'theory']) * 0.4))} onChange={set('passMarks')} />
             </Field>
             <Field label="Department"><MasterSelect list={masters.departments} value={edit.department} onChange={set('department')} /></Field>
-            <Field label="Level"><MasterSelect list={masters.levels} value={edit.level} onChange={set('level')} /></Field>
-            <Field label="Program"><MasterSelect list={masters.programs} value={edit.program} onChange={set('program')} /></Field>
+            <Field label="Program"><MasterSelect list={masters.programs} value={edit.program} onChange={(e) => setEdit({ ...edit, ...programPatch(masters, e.target.value, edit) })} /></Field>
+            <Field label="Level" hint={programHint(programInfo(masters, edit.program))}><MasterSelect list={masters.levels} value={edit.level} onChange={set('level')} disabled={!!programInfo(masters, edit.program)} /></Field>
             <Field label="Batch" hint="Students matching level, program, batch, section and semester are enrolled"><MasterSelect list={masters.batches} value={edit.batch} onChange={set('batch')} /></Field>
             <Field label="Section" hint="Leave blank for all sections"><MasterSelect list={masters.sections} value={edit.section} onChange={set('section')} placeholder="All sections" /></Field>
-            <Field label="Semester"><MasterSelect list={masters.semesters} value={edit.semester} onChange={set('semester')} /></Field>
+            <Field label="Semester"><MasterSelect list={semestersFor(masters, edit.program)} value={edit.semester} onChange={set('semester')} /></Field>
             <Field label="Faculty" className="sm:col-span-2">
               <Select value={edit.faculty} onChange={set('faculty')} placeholder="Not assigned" options={(faculty.data || []).map((f) => ({ value: f._id, label: `${f.name} (${f.department || f.email})` }))} />
             </Field>

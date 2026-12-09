@@ -10,12 +10,14 @@ import Event from './models/Event.js';
 import Settings from './models/Settings.js';
 import { Template, Message, Notification } from './models/Messaging.js';
 import Fee from './models/Fee.js';
+import FeeStructure from './models/FeeStructure.js';
+import { importCurriculum } from './utils/curriculum.js';
 import Request from './models/Request.js';
 
 const day = (offset) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + offset); return d; };
 
 await connectDB();
-await Promise.all([User, Course, Attendance, Assignment, Submission, Assessment, Event, Settings, Template, Message, Notification, Fee, Request]
+await Promise.all([User, Course, Attendance, Assignment, Submission, Assessment, Event, Settings, Template, Message, Notification, Fee, FeeStructure, Request]
   .map((m) => m.deleteMany({})));
 
 // Login accounts come from .env (one per role); defaults keep the seed working without them.
@@ -44,11 +46,11 @@ for (const [i, name] of names.entries()) {
 const ids = students.map((s) => s._id);
 
 const plan = (topics) => topics.map((t, i) => ({ unit: `Unit ${Math.floor(i / 2) + 1}`, topic: t, planned: day(-20 + i * 5), done: i < topics.length / 2 }));
-const c1 = await Course.create({ code: 'BCA301', name: 'Data Structures', department: 'Computer Science', program: 'BCA', batch: '2024', section: 'A', credits: 4, faculty: f1._id, students: ids,
+const c1 = await Course.create({ code: 'BCA 2.2', name: 'Data Structures', department: 'Computer Science', level: 'UG', program: 'BCA', semester: '2', batch: '2024', section: 'A', credits: 4, faculty: f1._id, students: ids,
   lessonPlan: plan(['Arrays and complexity', 'Linked lists', 'Stacks', 'Queues', 'Trees', 'Graphs']) });
-const c2 = await Course.create({ code: 'BCA302', name: 'Database Systems', department: 'Computer Science', program: 'BCA', batch: '2024', section: 'A', credits: 4, faculty: f1._id, students: ids,
+const c2 = await Course.create({ code: 'BCA 3.2', name: 'Database Management System', department: 'Computer Science', level: 'UG', program: 'BCA', semester: '3', batch: '2024', section: 'A', credits: 4, faculty: f1._id, students: ids,
   lessonPlan: plan(['ER modelling', 'Relational algebra', 'SQL basics', 'Normalisation']) });
-const c3 = await Course.create({ code: 'MAT301', name: 'Discrete Mathematics', department: 'Mathematics', program: 'BCA', batch: '2024', section: 'A', credits: 3, faculty: f2._id, students: ids });
+const c3 = await Course.create({ code: 'BC101', name: 'Mathematics Foundations to Computer Science – I', department: 'Mathematics', level: 'UG', program: 'BCA', semester: '1', batch: '2024', section: 'A', credits: 3, faculty: f2._id, students: ids });
 
 // Attendance for the last 8 weekdays
 for (let o = -12; o <= 0; o++) {
@@ -76,7 +78,7 @@ await Assessment.create({ course: c3._id, name: 'Quiz 1', maxMarks: 10, date: da
 await Assessment.create({ course: c2._id, name: 'Internal Test 1', maxMarks: 25, date: day(2), status: 'draft', createdBy: f1._id, marks: ids.map((s) => ({ student: s })) });
 
 await Settings.create({ key: 'main', institutionName: process.env.INSTITUTION_NAME || 'Vidyqora Institute', weeklyOffs: [0],
-  levels: ['UG', 'PG'], departments: ['Accounts', 'Computer Science', 'Mathematics'], programs: ['BCA'], batches: ['2024'], sections: ['A', 'B'], semesters: ['1', '2', '3', '4', '5', '6'],
+  levels: ['UG', 'PG'], departments: ['Accounts', 'Computer Science', 'Management', 'Mathematics'], programs: ['BBA', 'BCA', 'MBA', 'MCA'], batches: ['2024'], sections: ['A', 'B'], semesters: ['1', '2', '3', '4', '5', '6'],
   academicYear: { label: '2026-27', start: new Date('2026-06-01'), end: new Date('2027-04-30') },
   sessions: [{ name: 'Period 1', start: '09:00', end: '09:50' }, { name: 'Period 2', start: '09:50', end: '10:40' }, { name: 'Break', start: '10:40', end: '11:00', isBreak: true },
     { name: 'Period 3', start: '11:00', end: '11:50' }, { name: 'Period 4', start: '11:50', end: '12:40' }, { name: 'Lunch', start: '12:40', end: '13:30', isBreak: true },
@@ -102,6 +104,9 @@ await Fee.insertMany(ids.flatMap((s, i) => [
   { student: s, title: 'Tuition fee - Term 2', term: 'Term 2', amount: 45000, dueDate: day(15), status: i % 3 === 0 ? 'paid' : 'pending', ...(i % 3 === 0 && { paidAt: day(-1), mode: 'Online', txnId: `TXN${2000 + i}`, receiptNo: `VQ${30000 + i}` }) },
   { student: s, title: 'Examination fee', term: 'Term 2', amount: 2500, dueDate: day(10) },
 ]));
+
+// Programme curricula (BBA, BCA, MBA, MCA), semester headings, programme rules and fee structures.
+await importCurriculum({ log: () => {} });
 
 await Request.insertMany([
   { student: ids[0], type: 'Bonafide certificate', details: 'Required for bank education loan.' },

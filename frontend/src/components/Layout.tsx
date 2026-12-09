@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BookOpen, CalendarCheck, ClipboardList, GraduationCap, CalendarDays,
-  Send, Wallet, FileQuestion, FileSpreadsheet, Bell, Menu, X, LogOut, UserCircle, Settings2, ShieldCheck, type LucideIcon,
+  Send, Wallet, FileQuestion, FileSpreadsheet, Bell, Menu, X, LogOut, UserCircle, Settings2, ShieldCheck, Contact, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api';
@@ -10,21 +10,21 @@ import api from '../api';
 type NavItem = [to: string, label: string, icon: LucideIcon];
 const NAV: Record<string, NavItem[]> = {
   admin: [
-    ['/', 'Dashboard', LayoutDashboard], ['/users', 'Users', Users], ['/courses', 'Courses', BookOpen], ['/setup', 'Academic setup', Settings2],
+    ['/', 'Dashboard', LayoutDashboard], ['/users', 'Users', Users], ['/courses', 'Courses', BookOpen], ['/faculty', 'Faculty', Contact], ['/setup', 'Academic setup', Settings2],
     ['/permissions', 'Permissions', ShieldCheck], ['/calendar', 'Calendar', CalendarDays], ['/messaging', 'Messaging', Send], ['/fees', 'Fees', Wallet],
     ['/requests', 'Requests', FileQuestion], ['/reports', 'Reports', FileSpreadsheet],
   ],
   staff: [
-    ['/', 'Dashboard', LayoutDashboard], ['/fees', 'Fees', Wallet], ['/requests', 'Requests', FileQuestion],
+    ['/', 'Dashboard', LayoutDashboard], ['/fees', 'Fees', Wallet], ['/requests', 'Requests', FileQuestion], ['/faculty', 'Faculty', Contact],
     ['/calendar', 'Calendar', CalendarDays], ['/messaging', 'Messaging', Send], ['/notifications', 'Notifications', Bell], ['/reports', 'Reports', FileSpreadsheet],
   ],
   faculty: [
-    ['/', 'Dashboard', LayoutDashboard], ['/courses', 'My courses', BookOpen], ['/users', 'Students', Users], ['/attendance', 'Attendance', CalendarCheck],
+    ['/', 'Dashboard', LayoutDashboard], ['/courses', 'My courses', BookOpen], ['/faculty', 'Faculty', Contact], ['/users', 'Students', Users], ['/attendance', 'Attendance', CalendarCheck],
     ['/assignments', 'Assignments', ClipboardList], ['/marks', 'Marks', GraduationCap], ['/calendar', 'Calendar', CalendarDays],
     ['/messaging', 'Messaging', Send], ['/notifications', 'Notifications', Bell], ['/reports', 'Reports', FileSpreadsheet],
   ],
   student: [
-    ['/', 'Dashboard', LayoutDashboard], ['/courses', 'My courses', BookOpen], ['/attendance', 'Attendance', CalendarCheck],
+    ['/', 'Dashboard', LayoutDashboard], ['/courses', 'My courses', BookOpen], ['/faculty', 'Faculty', Contact], ['/attendance', 'Attendance', CalendarCheck],
     ['/assignments', 'Assignments', ClipboardList], ['/marks', 'Results', GraduationCap], ['/calendar', 'Calendar', CalendarDays],
     ['/fees', 'Fees', Wallet], ['/requests', 'Requests', FileQuestion], ['/notifications', 'Notifications', Bell], ['/reports', 'Downloads', FileSpreadsheet],
   ],

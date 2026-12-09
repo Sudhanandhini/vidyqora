@@ -24,6 +24,14 @@ const userSchema = new mongoose.Schema({
   section: { type: String, trim: true },
   semester: { type: String, trim: true },
   active: { type: Boolean, default: true },
+  // Faculty profile, shown on the Faculty page. Subjects are free text; the papers a faculty member
+  // teaches are the courses whose faculty is this user.
+  experienceYears: { type: Number, min: 0 },
+  qualification: { type: String, trim: true },
+  subjects: { type: [String], default: undefined },
+  programs: { type: [String], default: undefined },
+  linkedin: { type: String, trim: true },
+  photo: String,
 }, { timestamps: true });
 
 userSchema.index({ role: 1, batch: 1, section: 1 });

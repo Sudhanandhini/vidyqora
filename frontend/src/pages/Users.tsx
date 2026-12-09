@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Plus, RotateCcw, ArrowLeft } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
-import { useFetch, PageHeader, Card, Table, Button, Modal, Field, Input, Select, MasterSelect, useMasters, Badge, Tabs, Loading, toast, errMsg } from '../components/ui';
+import { useFetch, PageHeader, Card, Table, Button, Modal, Field, Input, Select, MasterSelect, useMasters, programInfo, programHint, programPatch, semestersFor, Badge, Tabs, Loading, toast, errMsg } from '../components/ui';
 import { FeeAssign, assignFees, feeNote } from '../components/FeeAssign';
+import { FacultyProfileFields, FACULTY_BLANK, facultyEditState, facultyBody, saveFacultyExtras } from '../components/FacultyProfile';
 import { PhoneInput, NAME_PATTERN, FilterBar, SearchBox, FilterSelect, ACTIVE_OPTIONS, DeletedBadge, useTrash, deleteWithRestore, matches } from '../components/listTools';
 
 const ROLES = [{ value: 'student', label: 'Students' }, { value: 'faculty', label: 'Faculty' }, { value: 'staff', label: 'Office staff' }, { value: 'admin', label: 'Admins' }];
-const BLANK = { name: '', email: '', role: 'student', phone: '', department: '', designation: '', employeeId: '', rollNo: '', level: '', program: '', batch: '', section: '', semester: '', password: '', fees: [] };
+const BLANK = { name: '', email: '', role: 'student', phone: '', department: '', designation: '', employeeId: '', rollNo: '', level: '', program: '', batch: '', section: '', semester: '', password: '', fees: [], ...FACULTY_BLANK };
 
 export default function Users() {
   const { user } = useAuth();
@@ -43,11 +44,14 @@ export default function Users() {
     setBusy(true);
     try {
       if (isFaculty && !edit._id && !edit.courses.length) throw new Error('Select at least one of your courses for this student');
-      const { fees, ...body } = edit; if (!body.password) delete body.password;
+      const { fees, ...rest } = edit; const body = facultyBody(rest); if (!body.password) delete body.password;
       let enrolled = 0, id = edit._id;
       if (edit._id) await api.put(`/users/${edit._id}`, body); else ({ enrolled, _id: id } = (await api.post('/users', body)).data);
       const enrolNote = isStudent && !edit._id ? ` Enrolled in ${enrolled} course${enrolled === 1 ? '' : 's'}.` : '';
       let note = '';
+      if (!isFaculty) {
+        try { note += await saveFacultyExtras(id, edit); } catch (err) { note += ` Profile extras were not saved: ${err.message}`; }
+      }
       if (canFee && fees.length) {
         try { note = feeNote(await assignFees({ student: id }, fees)); } catch (err) { note = ` Fees were not assigned: ${err.message}`; }
       }
@@ -85,10 +89,10 @@ export default function Users() {
           {students ? <>
             <FilterSelect label="Level" value={filters.level} onChange={setFilter('level')} placeholder="All levels" options={masters.levels} />
             <FilterSelect label="Department" value={filters.department} onChange={setFilter('department')} placeholder="All departments" options={masters.departments} />
-            <FilterSelect label="Program" value={filters.program} onChange={setFilter('program')} placeholder="All programs" options={masters.programs} />
+            <FilterSelect label="Program" value={filters.program} onChange={(e) => setFilters({ ...filters, program: e.target.value, ...(programInfo(masters, e.target.value) && { level: programInfo(masters, e.target.value)!.level, semester: '' }) })} placeholder="All programs" options={masters.programs} />
             <FilterSelect label="Batch" value={filters.batch} onChange={setFilter('batch')} placeholder="All batches" options={masters.batches} />
             <FilterSelect label="Section" value={filters.section} onChange={setFilter('section')} placeholder="All sections" options={masters.sections} />
-            <FilterSelect label="Semester" value={filters.semester} onChange={setFilter('semester')} placeholder="All semesters" options={masters.semesters} />
+            <FilterSelect label="Semester" value={filters.semester} onChange={setFilter('semester')} placeholder="All semesters" options={semestersFor(masters, filters.program)} />
           </> : <FilterSelect label="Department" value={filters.department} onChange={setFilter('department')} placeholder="All departments" options={masters.departments} />}
           {Object.values<any>(filters).some(Boolean) && <Button size="sm" variant="ghost" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>}
         </FilterBar>
@@ -104,7 +108,7 @@ export default function Users() {
             { label: 'Status', render: (u) => (u.deletedAt ? <DeletedBadge item={u} /> : <Badge tone={u.active ? 'green' : 'grey'}>{u.active ? 'Active' : 'Inactive'}</Badge>) },
             !isFaculty && { label: '', className: 'text-right', render: (u) => (u.deletedAt ? trash.actions(u, u.name) : (
               <div className="flex justify-end gap-1">
-                <Button size="sm" variant="ghost" onClick={() => setEdit({ ...BLANK, ...u, password: '', fees: [] })}>Edit</Button>
+                <Button size="sm" variant="ghost" onClick={() => setEdit({ ...BLANK, ...facultyEditState(u), password: '', fees: [] })}>Edit</Button>
                 <Button size="sm" variant="secondary" onClick={() => toggle(u)}>{u.active ? 'Deactivate' : 'Activate'}</Button>
                 {u._id !== user._id && <Button size="sm" variant="danger" onClick={() => remove(u)}>Delete</Button>}
               </div>)) },
@@ -123,12 +127,12 @@ export default function Users() {
             {isStudent ? (
               <>
                 <Field label="Roll number"><Input required value={edit.rollNo} onChange={set('rollNo')} /></Field>
-                <Field label="Level"><MasterSelect list={masters.levels} value={edit.level} onChange={set('level')} /></Field>
+                <Field label="Program"><MasterSelect list={masters.programs} value={edit.program} onChange={(e) => setEdit({ ...edit, ...programPatch(masters, e.target.value, edit) })} /></Field>
+                <Field label="Level" hint={programHint(programInfo(masters, edit.program))}><MasterSelect list={masters.levels} value={edit.level} onChange={set('level')} disabled={!!programInfo(masters, edit.program)} /></Field>
                 <Field label="Department"><MasterSelect list={masters.departments} value={edit.department} onChange={set('department')} /></Field>
-                <Field label="Program"><MasterSelect list={masters.programs} value={edit.program} onChange={set('program')} /></Field>
                 <Field label="Batch"><MasterSelect list={masters.batches} value={edit.batch} onChange={set('batch')} /></Field>
                 <Field label="Section"><MasterSelect list={masters.sections} value={edit.section} onChange={set('section')} /></Field>
-                <Field label="Semester"><MasterSelect list={masters.semesters} value={edit.semester} onChange={set('semester')} /></Field>
+                <Field label="Semester"><MasterSelect list={semestersFor(masters, edit.program)} value={edit.semester} onChange={set('semester')} /></Field>
                 {isFaculty && !edit._id && myCourses?.length > 0 && (
                   <Field label="Enrol in my courses (required)" hint="Pick at least one. Courses matching the student's level, program, batch, section and semester are also added automatically." className="sm:col-span-2">
                     <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1">
@@ -149,6 +153,7 @@ export default function Users() {
                 <Field label="Employee ID"><Input value={edit.employeeId} onChange={set('employeeId')} /></Field>
                 <Field label="Department"><MasterSelect list={masters.departments} value={edit.department} onChange={set('department')} /></Field>
                 <Field label="Designation"><Input value={edit.designation} onChange={set('designation')} /></Field>
+                {edit.role === 'faculty' && !isFaculty && <FacultyProfileFields edit={edit} setEdit={setEdit} />}
               </>
             )}
             <Field label={edit._id ? 'Reset password' : 'Password'} hint={edit._id ? 'Leave blank to keep the current password' : 'Leave blank to use Welcome@123'} className="sm:col-span-2">

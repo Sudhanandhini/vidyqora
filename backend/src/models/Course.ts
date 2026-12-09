@@ -21,6 +21,13 @@ const courseSchema = new mongoose.Schema({
   batch: String,
   section: String,
   semester: String,
+  // Programme page: paper subtitle shown in brackets (e.g. "Office / Productivity Suites"), a one-line description,
+  // and a tag such as Lab, Elective 1 or Internship.
+  paper: { type: String, trim: true },
+  description: { type: String, trim: true },
+  tag: { type: String, trim: true },
+  // Optional sub-heading the paper is listed under within its semester, e.g. "Electives: continue in your specialisation"
+  group: { type: String, trim: true },
   // Paper details from the syllabus
   type: { type: String, enum: ['theory', 'sessional'], default: 'theory' },
   lectures: { type: Number, default: 0, min: 0 },

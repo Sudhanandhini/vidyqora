@@ -160,8 +160,28 @@ export function FilePicker({ label, hint, files, onChange, max = MAX_FILES, clas
 }
 
 // Level / department / program / batch / section / semester lists managed by admin under Academic setup.
-export interface Masters { levels: string[]; departments: string[]; programs: string[]; batches: string[]; sections: string[]; semesters: string[]; feeTypes: string[]; [k: string]: any }
-export const useMasters = (): Masters => useFetch<Masters>('/masters').data || { levels: [], departments: [], programs: [], batches: [], sections: [], semesters: [], feeTypes: [] };
+export interface ProgramInfo { level: string; years: number }
+export interface Masters { levels: string[]; departments: string[]; programs: string[]; batches: string[]; sections: string[]; semesters: string[]; feeTypes: string[];
+  /** Fixed level and duration per programme, e.g. { BBA: { level: 'UG', years: 3 } }. */
+  programInfo: Record<string, ProgramInfo>; [k: string]: any }
+export const useMasters = (): Masters => useFetch<Masters>('/masters').data || { levels: [], departments: [], programs: [], batches: [], sections: [], semesters: [], feeTypes: [], programInfo: {} };
+
+/** Level and duration of a programme, if it has fixed rules (BBA: UG, 3 years). */
+export const programInfo = (m: Masters, program?: string): ProgramInfo | undefined => (program ? m.programInfo?.[program] : undefined);
+export const programHint = (i?: ProgramInfo) => (i ? `Set by the programme: ${i.level}, ${i.years} year${i.years > 1 ? 's' : ''}` : undefined);
+/** Semesters a programme has: numbered ones ("3" or "Sem 3") up to 2 per year (BBA 1-6, MBA 1-4); others are kept. */
+export const semestersFor = (m: Masters, program?: string) => {
+  const i = programInfo(m, program);
+  const num = (s: string) => Number(s.match(/(\d+)\s*$/)?.[1]);
+  return i ? m.semesters.filter((s) => !num(s) || num(s) <= i.years * 2) : m.semesters;
+};
+/** Fields to set when the programme changes: its level, and a semester cleared if the new programme does not have it. */
+export const programPatch = (m: Masters, program: string, current: { semester?: string } = {}) => {
+  const i = programInfo(m, program);
+  if (!i) return { program };
+  const keepSem = !current.semester || semestersFor(m, program).includes(current.semester);
+  return { program, level: i.level, ...(!keepSem && { semester: '' }) };
+};
 // Dropdown over a master list; keeps an existing value selectable even if it was removed from the list.
 interface MasterSelectProps extends Omit<SelectProps, 'options' | 'value'> { list?: string[]; value?: string }
 export const MasterSelect = ({ list = [], value, placeholder = 'Select', ...p }: MasterSelectProps) => (

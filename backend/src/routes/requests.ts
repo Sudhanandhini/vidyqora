@@ -3,7 +3,7 @@ import { Router } from 'express';
 import Request, { REQUEST_TYPES } from '../models/Request.js';
 import { ah, allow, HttpError } from '../middleware/auth.js';
 import { notifyUsers } from '../utils/notify.js';
-import { trashRoutes } from '../utils/softDelete.js';
+import { trashRoutes } from '../utils/trash.js';
 
 const r = Router();
 trashRoutes(r, Request, { roles: ['admin'], populate: [['student', 'name rollNo'], ['handledBy', 'name']] });

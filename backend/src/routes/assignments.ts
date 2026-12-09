@@ -6,7 +6,7 @@ import { ah, allow, HttpError } from '../middleware/auth.js';
 import { courseFor, courseScope } from '../utils/access.js';
 import { upload, toFiles, MAX_FILES } from '../middleware/upload.js';
 import { notifyUsers } from '../utils/notify.js';
-import { trashRoutes } from '../utils/softDelete.js';
+import { trashRoutes } from '../utils/trash.js';
 
 const r = Router();
 const deadline = (a) => a.extendedDate || a.dueDate;

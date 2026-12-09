@@ -8,6 +8,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { connectDB } from './config/db.js';
+import { syncProgramLevels } from './utils/programs.js';
 import { protect, grant } from './middleware/auth.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import { startScheduler } from './utils/notify.js';
@@ -26,6 +27,7 @@ import dashboard from './routes/dashboard.js';
 import reports from './routes/reports.js';
 import masters from './routes/masters.js';
 import permissions from './routes/permissions.js';
+import faculty from './routes/faculty.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -57,6 +59,7 @@ app.use('/api/dashboard', protect, dashboard);
 app.use('/api/reports', protect, grant('reports'), reports);
 app.use('/api/masters', protect, grant('setup'), masters);
 app.use('/api/permissions', protect, permissions);
+app.use('/api/faculty', protect, faculty);
 app.use('/api', notFound);
 
 // Serve the built client (single deployment, e.g. cPanel Node.js app)
@@ -71,6 +74,7 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 connectDB()
   .then(() => {
+    syncProgramLevels().catch((e) => console.error('Programme level sync failed:', e.message));
     app.listen(PORT, () => console.log(`Vidyqora API on :${PORT}`));
     startScheduler();
   })

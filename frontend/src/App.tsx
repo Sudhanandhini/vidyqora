@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import UsersPage from './pages/Users';
 import Courses from './pages/Courses';
+import Faculty from './pages/Faculty';
 import Attendance from './pages/Attendance';
 import Assignments, { EvaluatePage } from './pages/Assignments';
 import Marks from './pages/Marks';
@@ -42,6 +43,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="users" element={<Guard section="users" roles={['admin', 'faculty']}><UsersPage /></Guard>} />
         <Route path="courses" element={<Guard section="courses" roles={['admin', 'faculty', 'student']}><Courses /></Guard>} />
+        <Route path="faculty" element={<Faculty />} />
         <Route path="attendance" element={<Guard roles={['faculty', 'student']}><Attendance /></Guard>} />
         <Route path="assignments" element={<Guard roles={['faculty', 'student']}><Assignments /></Guard>} />
         <Route path="assignments/:id" element={<Guard roles={['faculty']}><EvaluatePage /></Guard>} />

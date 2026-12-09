@@ -3,11 +3,20 @@ import { Router } from 'express';
 import User from '../models/User.js';
 import Course from '../models/Course.js';
 import { ah, allow, HttpError } from '../middleware/auth.js';
-import { trashRoutes } from '../utils/softDelete.js';
+import fs from 'fs';
+import path from 'path';
+import { trashRoutes } from '../utils/trash.js';
+import { upload, UPLOAD_DIR } from '../middleware/upload.js';
+import { applyProgram } from '../utils/programs.js';
 
 const r = Router();
-const FIELDS = ['name', 'email', 'role', 'phone', 'department', 'designation', 'employeeId', 'rollNo', 'level', 'program', 'batch', 'section', 'semester', 'active'];
-const pick = (b) => Object.fromEntries(FIELDS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+const FIELDS = ['name', 'email', 'role', 'phone', 'department', 'designation', 'employeeId', 'rollNo', 'level', 'program', 'batch', 'section', 'semester', 'active',
+  'experienceYears', 'qualification', 'subjects', 'programs', 'linkedin'];
+// Lists may arrive as an array or as comma-separated text ("Python, C Programming").
+const list = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+const pick = (b) => Object.fromEntries(FIELDS.filter((k) => b[k] !== undefined).map((k) => [k,
+  k === 'subjects' || k === 'programs' ? list(b[k]) : k === 'experienceYears' ? (b[k] === '' || b[k] == null ? undefined : Number(b[k])) : b[k]]));
+const isUrl = (v) => !v || /^https?:\/\/\S+$/i.test(v);
 
 // Staff or faculty given the Users section (see permissions) manage everyone except admins:
 // they cannot create or promote an admin, or change, delete or restore an admin account.
@@ -82,6 +91,8 @@ r.post('/', allow('admin', 'faculty'), ah(async (req, res) => {
       throw new HttpError(400, 'Select at least one of your courses for this student');
     }
   }
+  if (!isUrl(data.linkedin)) throw new HttpError(400, 'LinkedIn must be a link starting with https://');
+  await applyProgram(data);
   data.password = req.body.password || 'Welcome@123';
   const user = await User.create(data);
   const enrolled = user.role === 'student' ? await enrolNewStudent(user, req.body.courses, req.user) : 0;
@@ -93,11 +104,40 @@ r.put('/:id', allow('admin'), ah(async (req, res) => {
   const user = await User.findById(req.params.id).select('+password');
   if (!user) throw new HttpError(404, 'User not found');
   if (req.body.active === false && String(user._id) === String(req.user._id)) throw new HttpError(400, 'You cannot deactivate your own account');
-  Object.assign(user, pick(req.body));
+  const changes = pick(req.body);
+  if (!isUrl(changes.linkedin)) throw new HttpError(400, 'LinkedIn must be a link starting with https://');
+  Object.assign(user, changes);
+  const prog = await applyProgram({ program: user.program, semester: user.semester });
+  if (prog.level) user.level = prog.level;
   if (req.body.password) user.password = req.body.password;
   await user.save();
   const o = user.toObject(); delete o.password;
   res.json(o);
+}));
+
+// Papers a faculty member teaches: { courses: [ids] } becomes the full list. Courses taken off the list lose
+// this faculty; a course that had another faculty moves to this one.
+r.put('/:id/courses', allow('admin'), ah(async (req, res) => {
+  const fac = await User.findById(req.params.id).select('role name').lean();
+  if (!fac || fac.role !== 'faculty') throw new HttpError(400, 'Courses can only be linked to a faculty member');
+  const ids = Array.isArray(req.body.courses) ? req.body.courses : [];
+  const off = await Course.updateMany({ faculty: fac._id, _id: { $nin: ids } }, { $unset: { faculty: 1 } });
+  const on = await Course.updateMany({ _id: { $in: ids }, faculty: { $ne: fac._id } }, { faculty: fac._id });
+  res.json({ added: on.modifiedCount, removed: off.modifiedCount, total: ids.length });
+}));
+
+// Profile photo (jpg, png or webp, up to 10 MB); replaces the previous one.
+const IMAGE = ['.jpg', '.jpeg', '.png', '.webp'];
+r.post('/:id/photo', allow('admin'), upload.single('photo'), ah(async (req, res) => {
+  const file = req.file;
+  if (!file) throw new HttpError(400, 'Choose a photo');
+  if (!IMAGE.includes(path.extname(file.originalname).toLowerCase())) { fs.rmSync(file.path, { force: true }); throw new HttpError(400, 'Photo must be a JPG, PNG or WebP image'); }
+  const user = await User.findById(req.params.id);
+  if (!user) { fs.rmSync(file.path, { force: true }); throw new HttpError(404, 'User not found'); }
+  if (user.photo?.startsWith('/uploads/')) fs.rmSync(path.join(UPLOAD_DIR, path.basename(user.photo)), { force: true });
+  user.photo = `/uploads/${file.filename}`;
+  await user.save({ validateBeforeSave: false });
+  res.json({ photo: user.photo });
 }));
 
 // Deleted users disappear from lists and cannot sign in until restored.

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
+import FeeStructures from '../components/FeeStructure';
 import { FilterBar, SearchBox, FilterSelect, DeletedBadge, useTrash, deleteWithRestore, matches } from '../components/listTools';
 import { useFetch, PageHeader, Card, Table, Button, Modal, Field, Input, Select, MasterSelect, useMasters, Tabs, Loading, Stat, StatusBadge, fmtDate, fmtDateTime, inr, isoDate, toast, errMsg } from '../components/ui';
 
@@ -184,10 +185,13 @@ function OfficeFees() {
 
 export default function Fees() {
   const { user } = useAuth();
+  const student = user.role === 'student';
+  const [view, setView] = useState('entries'); // entries | structure
   return (
     <>
-      <PageHeader title="Fees" subtitle={user.role === 'student' ? 'Fee dues, online payment and receipts.' : 'Assign fees, track dues and record payments.'} />
-      {user.role === 'student' ? <StudentFees /> : <OfficeFees />}
+      <PageHeader title="Fees" subtitle={student ? 'Fee structure, dues, online payment and receipts.' : 'Fee structures, dues and payments.'} />
+      <Tabs tabs={[{ value: 'entries', label: student ? 'My fees' : 'Fee entries' }, { value: 'structure', label: 'Fee structure' }]} value={view} onChange={setView} />
+      {view === 'structure' ? <FeeStructures /> : student ? <StudentFees /> : <OfficeFees />}
     </>
   );
 }

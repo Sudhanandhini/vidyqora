@@ -2,10 +2,12 @@ import { Router } from 'express';
 import Course from '../models/Course.js';
 import User from '../models/User.js';
 import Assessment from '../models/Assessment.js';
+import Settings from '../models/Settings.js';
+import { applyProgram } from '../utils/programs.js';
 import { schemeOf } from '../models/Course.js';
 import { ah, allow, HttpError } from '../middleware/auth.js';
 import { courseFor, courseScope } from '../utils/access.js';
-import { trashRoutes } from '../utils/softDelete.js';
+import { trashRoutes } from '../utils/trash.js';
 
 const r = Router();
 trashRoutes(r, Course, { roles: ['admin'], populate: [['faculty', 'name']] });
@@ -17,6 +19,28 @@ r.get('/', ah(async (req, res) => {
   const live = new Set((await User.find({ _id: { $in: list.flatMap((c) => c.students) } }).select('_id').lean()).map((u) => String(u._id)));
   res.json(list.map((c) => ({ ...c, studentCount: c.students.filter((s) => live.has(String(s))).length, students: undefined, lessonPlan: undefined,
     progress: c.lessonPlan?.length ? Math.round((c.lessonPlan.filter((l) => l.done).length / c.lessonPlan.length) * 100) : 0 })));
+}));
+
+// Programme curriculum: every paper of a programme by semester, for all signed-in users (students see their whole programme,
+// not only the courses they are enrolled in). Students default to their own programme.
+r.get('/curriculum', ah(async (req, res) => {
+  const program = String(req.query.program || (req.user.role === 'student' ? req.user.program || '' : ''));
+  const list = await Course.find(program ? { program } : {})
+    .select('code name paper description tag group program level semester type credits lectures tutorials practicals evaluation').sort({ code: 1 }).lean();
+  const titles = ((await Settings.getMain()).semesterTitles || []).filter((t) => !program || t.program === program);
+  res.json({ program, courses: list, titles });
+}));
+
+// Heading shown for one semester of a programme; a blank title removes it.
+r.put('/semester-title', allow('admin'), ah(async (req, res) => {
+  const program = String(req.body.program || '').trim();
+  const semester = String(req.body.semester || '').trim();
+  const title = String(req.body.title || '').trim();
+  if (!program || !semester) throw new HttpError(400, 'Programme and semester are required');
+  const s = await Settings.getMain();
+  s.semesterTitles = [...(s.semesterTitles || []).filter((t) => !(t.program === program && t.semester === semester)), ...(title ? [{ program, semester, title }] : [])];
+  await s.save();
+  res.json({ program, semester, title });
 }));
 
 r.get('/:id', ah(async (req, res) => {
@@ -35,7 +59,7 @@ async function enrol(body) {
 }
 
 // Fields an admin can set on a course (subject), including the syllabus paper details.
-const COURSE_FIELDS = ['code', 'name', 'department', 'level', 'program', 'batch', 'section', 'semester',
+const COURSE_FIELDS = ['code', 'name', 'department', 'level', 'program', 'batch', 'section', 'semester', 'paper', 'description', 'tag', 'group',
   'type', 'lectures', 'tutorials', 'practicals', 'credits', 'hours', 'evaluation', 'passMarks'];
 const num = (v) => (v === '' || v == null ? undefined : Number(v));
 const cleanScheme = (ev) => (Array.isArray(ev) ? ev.filter((p) => p?.key && Number(p.max) > 0)
@@ -60,6 +84,7 @@ async function checkMaxAgainstMarks(courseId, evaluation) {
 
 r.post('/', allow('admin'), ah(async (req, res) => {
   const data = Object.fromEntries(COURSE_FIELDS.filter((k) => req.body[k] !== undefined && req.body[k] !== '').map((k) => [k, req.body[k]]));
+  await applyProgram(data);
   if (data.evaluation) data.evaluation = cleanScheme(data.evaluation);
   if (data.evaluation) checkPassMarks(data.evaluation, num(data.passMarks));
   const course = await Course.create({ ...data, faculty: req.body.faculty || undefined, students: await enrol(req.body) });
@@ -70,6 +95,8 @@ r.put('/:id', allow('admin'), ah(async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) throw new HttpError(404, 'Course not found');
   COURSE_FIELDS.forEach((k) => { if (req.body[k] !== undefined) course[k] = k === 'evaluation' ? cleanScheme(req.body[k]) : k === 'passMarks' ? num(req.body[k]) : req.body[k]; });
+  const prog = await applyProgram({ program: course.program, semester: course.semester });
+  if (prog.level) course.level = prog.level;
   checkPassMarks(course.evaluation, course.passMarks);
   await checkMaxAgainstMarks(course._id, course.evaluation);
   if (req.body.faculty !== undefined) course.faculty = req.body.faculty || undefined;
