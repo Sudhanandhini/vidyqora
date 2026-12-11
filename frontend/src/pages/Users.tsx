@@ -116,10 +116,29 @@ export default function Users() {
         )}
       </Card>
 
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?._id ? 'Edit user' : isFaculty ? 'Add student' : 'Add user'}
-        footer={<><Button variant="secondary" onClick={() => setEdit(null)}>Cancel</Button><Button form="user-form" type="submit" loading={busy}>{edit?._id ? 'Save changes' : isFaculty ? 'Add student' : 'Add user'}</Button></>}>
+      <Modal
+  open={!!edit}
+  onClose={() => setEdit(null)}
+  title={edit?._id ? 'Edit user' : isFaculty ? 'Add student' : 'Add user'}
+
+  footer={
+    <>
+      <Button variant="secondary" onClick={() => setEdit(null)}>
+        Cancel
+      </Button>
+      <Button form="user-form" type="submit" loading={busy}>
+        {edit?._id ? 'Save changes' : isFaculty ? 'Add student' : 'Add user'}
+      </Button>
+    </>
+  }
+>
         {edit && (
-          <form id="user-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+         
+            <form
+  id="user-form"
+  onSubmit={save}
+  className="grid w-full min-w-0 grid-cols-1 gap-4 overflow-x-hidden sm:grid-cols-2"
+>
             <Field label="Full name" hint="Letters, spaces and dots only" className="sm:col-span-2"><Input required {...NAME_PATTERN} value={edit.name} onChange={set('name')} /></Field>
             <Field label="Email"><Input type="email" required value={edit.email} onChange={set('email')} /></Field>
             {!isFaculty && <Field label="Role"><Select value={edit.role} onChange={set('role')} options={ROLES.map((r) => ({ value: r.value, label: r.label.replace(/s$/, '') }))} /></Field>}
